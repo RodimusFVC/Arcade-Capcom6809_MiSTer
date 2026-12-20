@@ -29,8 +29,8 @@
 //  LANES = 0 (default): one {layer, pal, pen} per pixel, painter order (o.pix). LANES = 4: four byte lanes per pixel, an
 //  item writes lane layer[1:0] with {pal[3:0], pen}; tr_mask pens are skipped (lanes clear to 0 each line); zbuf =
 //  first drawn wins inside the lane (2 clk / px): written only where the lane's pen nibble is still 0, so a zbuf layer
-//  keeps pen 0 in tr_mask (inv maps a transparent pen 15 to 0); zlay unused. The board mixes the lanes (o.pixl), e.g.
-//  through the PCB's priority PROM.
+//  keeps pen 0 in tr_mask (inv maps a transparent pen 15 to 0); zlay unused. Each lane also keeps the item's pal[4]
+//  (o.pixf). The board mixes the lanes (o.pixl / o.pixf), e.g. through the PCB's priority PROM.
 //
 //============================================================================
 
@@ -77,9 +77,11 @@ function automatic logic [24:0] rowaddr(input capvid_pkg::mode_t m, input capvid
     pb = m.base + (k[1] ? {m.stride[23:0], 1'b0} : 25'd0) + (k[0] ? m.stride : 25'd0);
     case (m.fmt)
         capvid_pkg::FMT_C8X2:  rowaddr = m.base + {8'd0, it.code, it.row[2:0], 1'b0};          // code x 16 + 2r
-        capvid_pkg::FMT_T16X3,
-        capvid_pkg::FMT_T16X4P: rowaddr = pb + {7'd0, it.code, it.col[0], it.row[3:0]};        // code x 32 + 16c + r
-        capvid_pkg::FMT_S16X4: rowaddr = pb + {6'd0, it.code, it.col[0], it.row[3:0], 1'b0};   // code x 64 + 32c + 2r
+        capvid_pkg::FMT_T16X3: rowaddr = pb + {7'd0, it.code, it.col[0], it.row[3:0]};         // code x 32 + 16c + r
+        capvid_pkg::FMT_T16X4P: rowaddr = m.ilv ? m.base + {5'd0, it.code, it.col[0], it.row[3:0], k[0], ~k[1]}
+                                                : pb + {7'd0, it.code, it.col[0], it.row[3:0]};  // code x 32 + 16c + r
+        capvid_pkg::FMT_S16X4: rowaddr = m.ilv ? pb + {5'd0, it.code, it.col[0], it.row[3:0], 2'b00}  // code x 128 + 64c + 4r
+                                               : pb + {6'd0, it.code, it.col[0], it.row[3:0], 1'b0};  // code x 64 + 32c + 2r
         capvid_pkg::FMT_T32X4: rowaddr = pb + {4'd0, it.code, it.col, it.row, 1'b0};          // code x 256 + 64c + 2r
         capvid_pkg::FMT_C8X4:  rowaddr = pb + {8'd0, it.code, it.row[2:0], 1'b0};             // code x 16 + 2r
         capvid_pkg::FMT_T32X2: rowaddr = m.base + {4'd0, it.code, it.col, it.row, 1'b0};      // code x 256 + 64c + 2r
@@ -113,7 +115,9 @@ function automatic logic [31:0] decode(input logic [2:0] fmt, input logic swap,
             capvid_pkg::FMT_T32X2: pen = swap ? {2'b00, lb[7 - q], lb[3 - q]} : {2'b00, lb[3 - q], lb[7 - q]};
             capvid_pkg::FMT_T16X3: pen = {1'b0, b0[7 - p], b1[7 - p], b2[7 - p]};
             capvid_pkg::FMT_T16X3Q: pen = {1'b0, b1[7 - p], b2[7 - p], b0[7 - p]};
-            capvid_pkg::FMT_T16X4P: pen = {b3[7 - p], b2[7 - p], b1[7 - p], b0[7 - p]};
+            capvid_pkg::FMT_T16X4P: pen = swap ? {b3[(p < 4) ? p + 4 : p - 4], b2[(p < 4) ? p + 4 : p - 4],
+                                                  b1[(p < 4) ? p + 4 : p - 4], b0[(p < 4) ? p + 4 : p - 4]}
+                                               : {b3[7 - p], b2[7 - p], b1[7 - p], b0[7 - p]};
             capvid_pkg::FMT_S16X4,
             capvid_pkg::FMT_C8X4,
             capvid_pkg::FMT_T32X4: pen = swap ? {hb[7 - q], hb[3 - q], lb[7 - q], lb[3 - q]}
@@ -446,10 +450,10 @@ always_ff @(posedge clk) begin
                 capvid_pkg::FMT_S16X4, capvid_pkg::FMT_T32X4, capvid_pkg::FMT_C8X4: begin
                     if (d_r[0]) begin
                         db2 <= rbyte(dd_qb, d_byte);
-                        db3 <= rbyte(dd_qb, d_byte + 3'd1);
+                        db3 <= rbyte(dd_qb, d_byte + (d_m.ilv ? 3'd2 : 3'd1));
                     end else begin
                         db0 <= rbyte(dd_qb, d_byte);
-                        db1 <= rbyte(dd_qb, d_byte + 3'd1);
+                        db1 <= rbyte(dd_qb, d_byte + (d_m.ilv ? 3'd2 : 3'd1));
                     end
                 end
                 default: case (d_r)
@@ -611,6 +615,9 @@ wire  [15:0] lb_qb = lb_qb_w[15:0];
 logic        rd_on;
 logic [15:0] pix_r;
 logic [31:0] pixl_r;
+logic  [3:0] pixf_r;
+wire   [3:0] lf_qb;                     // LANES = 4: lane flags, port B read
+genvar       gl;
 logic        r_hb, r_vb, r_hs, r_vs, q_hb, q_vb, q_hs, q_vs;
 wire   [8:0] p_line = vc - i.r.vs;
 wire   [9:0] dx     = flip_f ? i.r.hvis - 10'd1 - hc : hc;
@@ -626,6 +633,14 @@ generate
             .byteena_a(w_be), .q_a(lb_qa_w),
             .clock_b(clk), .address_b(lb_ab), .data_b(32'd0), .wren_b(lb_web), .q_b(lb_qb_w)
         );
+        for (gl = 0; gl < 4; gl = gl + 1) begin : lf
+            dpram_dc #(.widthad_a(11), .width_a(1)) flag_buf
+            (
+                .clock_a(clk), .address_a({w_slot, w_x[8:0]}), .data_a(w_it.pal[4]), .wren_a(w_on && w_ln == gl),
+                .q_a(),
+                .clock_b(clk), .address_b(lb_ab), .data_b(1'b0), .wren_b(lb_web), .q_b(lf_qb[gl])
+            );
+        end
     end else begin : lb2
         dpram_dc #(.widthad_a(11), .width_a(16)) line_buf
         (
@@ -634,6 +649,7 @@ generate
         );
         assign lb_qa_w[31:16] = 16'd0;
         assign lb_qb_w[31:16] = 16'd0;
+        assign lf_qb = 4'd0;
     end
 endgenerate
 
@@ -649,6 +665,7 @@ always_ff @(posedge clk) begin
     if (div == 4'd1) begin
         pix_r  <= rd_on ? lb_qb : 16'd0;
         pixl_r <= rd_on ? lb_qb_w : 32'd0;
+        pixf_r <= rd_on ? lf_qb : 4'd0;
         q_hb  <= r_hb;
         q_vb  <= r_vb;
         q_hs  <= r_hs;
@@ -667,6 +684,7 @@ assign o.pix_hs = q_hs;
 assign o.pix_vs = q_vs;
 assign o.flip   = flip_f;
 assign o.pixl   = pixl_r;
+assign o.pixf   = pixf_r;
 
 `ifdef VERILATOR
 // sim: lines whose drawing was not finished when they reached the display

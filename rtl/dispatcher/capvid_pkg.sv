@@ -55,12 +55,19 @@ typedef struct packed {
     logic [24:0] base;      // index-0 byte address of plane region 0 (rom_base[role])
     logic [24:0] stride;    // plane region stride, bytes (one plane's share of the region)
     logic        inv;       // ROMREGION_INVERT: every graphics byte read inverted
-    logic        swap;      // FMT_C8X2: planes {0, 4}; FMT_S16X4: nibbles swapped
+    logic        swap;      // FMT_C8X2: planes {0, 4}; FMT_S16X4: nibbles swapped; FMT_T16X4P: each byte's bits
+                            // reversed inside each nibble (pixel p = bit 7 - (p ^ 4))
     logic        zbuf;      // first-drawn wins (sprite line buffer): each pixel reads the line first (2 clk / px).
                             // Pen 0 transparent; skipped where the line already holds this item's layer or layer 7;
                             // a pen in tr_mask over layer zlay keeps that pixel, retagged layer 7 (hidden sprite)
     logic  [2:0] zlay;
-} mode_t;                   // 59 bits
+    logic        ilv;       // FMT_S16X4: regions R0 / R1 byte-interleaved, every offset doubled: row r of column c =
+                            // bytes 64c + 4r (R0 px 0-3), + stride (R1 px 0-3), + 2 (R0 px 4-7), + 2 + stride (R1 px 4-7),
+                            // 128 B / tile (stride 1; a word-swapped dump: base + 1, stride -1).
+                            // FMT_T16X4P: the 4 plane bytes of a row side by side (lastduel sprite_layout, planes
+                            // {16, 0, 24, 8}): row r of column c = bytes 64c + 4r + {1, 3, 0, 2} for pen bits 0-3, 128 B /
+                            // tile; stride unused
+} mode_t;                   // 60 bits
 
 typedef struct packed {
     logic  [2:0] mode;      // mode table slot
@@ -107,6 +114,8 @@ typedef struct packed {
     logic              flip;                            // this frame's flip (game ^ OSD): x and y mirrored
     logic [31:0]       pixl;        // engine LANES = 4: the pixel's 4 layer lanes, lane n = bits 8n+7:8n = {pal[3:0],
                                     // pen} of the item with layer[1:0] = n (0 = nothing drawn); LANES = 0: {16'd0, pix}
+    logic  [3:0]       pixf;        // engine LANES = 4: lane n's flag = pal[4] of the item that wrote it (0 = nothing
+                                    // drawn); LANES = 0: 0
 } capvid_o_t;
 
 endpackage
