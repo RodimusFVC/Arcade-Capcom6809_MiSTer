@@ -274,7 +274,7 @@ assign ym2203_1_i.din    = z80r_0_o.dout;
 assign ym2203_1_i.ioa_in = 8'hFF;
 assign ym2203_1_i.iob_in = 8'hFF;
 
-// 6 SSG + 2 FM summed; the SSG sum AC-coupled (DC tracker ~2 Hz) as on the gng board; x 5 / 16, saturated
+// 6 SSG + 2 FM summed; the SSG sum AC-coupled (DC tracker ~2 Hz); x 5 / 16, saturated
 wire signed [19:0] ssg20 = {6'd0, ym2203_0_o.ssg_a} + {6'd0, ym2203_0_o.ssg_b} + {6'd0, ym2203_0_o.ssg_c}
                          + {6'd0, ym2203_1_o.ssg_a} + {6'd0, ym2203_1_o.ssg_b} + {6'd0, ym2203_1_o.ssg_c};
 wire signed [19:0] fm20  = {{4{ym2203_0_o.fm[15]}}, ym2203_0_o.fm} + {{4{ym2203_1_o.fm[15]}}, ym2203_1_o.fm};
@@ -429,7 +429,7 @@ always_comb begin
             it_c.x       = $signed({2'b00, k[5:0], 3'd0});
             it_c.pal     = {5'd0, t_at[5:2]};
             it_c.layer   = 3'd3;
-            it_c.tr_mask = t_at[6] ? 16'h0000 : 16'h0008;   // attr 0x40: opaque (TILE_FORCE_LAYER0)
+            it_c.tr_mask = t_at[6] ? 16'h0000 : 16'h0008;   // attr 0x40: opaque
         end
     endcase
 end

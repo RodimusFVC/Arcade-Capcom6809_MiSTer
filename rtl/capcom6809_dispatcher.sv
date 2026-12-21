@@ -137,11 +137,8 @@ ay8910sv_fleet #(.TYPE(0)) ay8910_1 (.clk(clk), .i(ay8910_1_i), .o(ay8910_1_o));
 
 /////////////////////////////  Shared ROM blocks  /////////////////////////////
 
-// index 0 (tools/gen_mra.py): 0x00000-0x1BFFF PRG store (main + sound CPU programs, packed per machine, 112 KB = the
-// largest set), 0x1C000-0x1C3FF PROM block (ROM_PARALLEL: the pixel pipeline reads it in the same clock as the CPUs
-// read the PRG store), 0x20000.. DDR3 only (gfx, srumbler main ROM; top level ddr_rom). Load decode = address only.
-// rom0 = PRG port B (main CPU), rom1 = PRG port A (sound CPU; the ioctl load while reset), rom2 = PROM port B,
-// rom3 = PROM port A (the ioctl load while reset).
+// index-0 layout (tools/gen_mra.py): 0x00000 PRG store (112 KB), 0x1C000 PROM block (1 KB, read every pixel), 0x20000..
+// DDR3 only; rom0 / rom2 = port B, rom1 / rom3 = port A (ioctl while reset is high, the board's second read port after).
 logic [16:0] rom0_a, rom1_a;
 logic  [7:0] rom0_d, rom1_d;
 logic  [9:0] rom2_a, rom3_a;
@@ -185,8 +182,7 @@ end
 assign rom0_d = !rom0_sel[1] ? prg0_qb : !rom0_sel[0] ? prg1_qb : prg2_qb;
 assign rom1_d = !rom1_sel[1] ? prg0_qa : !rom1_sel[0] ? prg1_qa : prg2_qa;
 
-// DDR3 rows (top level ddr_rom, ROW_INFL 4): client 0 = the shared video engine's graphics rows, client 1 = the board's
-// CPU program rows (srumbler main-ROM cache fill). Addresses = index-0 byte offsets.
+// DDR3 rows: client 0 = the engine's graphics rows, client 1 = the board's program rows (srumbler main-ROM cache fill)
 logic [1:0]        rr_req, rr_gnt, rr_rdy;
 logic [1:0][24:0]  rr_addr;
 logic [63:0]       rr_q;
@@ -207,7 +203,7 @@ assign rr_addr = {b_rr_addr[1], eng_addr};
 
 /////////////////////////////  Shared Capcom tile / sprite engine  /////////////////////////////
 
-// one engine for every board: raster, DDR3 row cache, drawer, line buffer (rtl/dispatcher/, RodimusCoresMaster opt-in)
+// one engine for every board: raster, DDR3 row cache, drawer, line buffer (rtl/dispatcher/)
 capvid_pkg::capvid_i_t cv_i, gng_cv_i, srm_cv_i, son_cv_i;
 capvid_pkg::capvid_o_t cv_o;
 assign cv_i = is_gng ? gng_cv_i : is_srm ? srm_cv_i : is_son ? son_cv_i : '0;

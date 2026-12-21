@@ -173,8 +173,8 @@ always_ff @(posedge clk) begin
     if (reset) m_irq <= 1'b0;
 end
 
-// sprite DMA (B-2-1/9): OKOUT (read or write of 3c00) -> HALT; once BA / BS = 11 (AKB) the object counter copies 96 objects (1e00-1f7f) into
-// the 2114 buffer, one byte per H1 (3 MHz); then HALT is released
+// sprite DMA: OKOUT (3c00 access) -> HALT; at BA / BS = 11 the counter copies objects 1e00-1f7f into the 2114 buffer,
+// one byte per H1 (3 MHz), then releases HALT
 localparam logic [1:0] DMA_IDLE = 2'd0, DMA_HALT = 2'd1, DMA_RUN = 2'd2, DMA_DONE = 2'd3;
 logic [1:0] dma_st;
 logic [8:0] dma_a, dma_wa;
@@ -199,8 +199,8 @@ always_ff @(posedge clk) begin
     if (reset) dma_st <= DMA_IDLE;
 end
 
-// MRDY (A-2-6/8, B-2-7/9): char RAM 7H serves the CPU only while H2 = H4 = 1 ('157 SEL = /H4, 5L / 6F); scroll RAM 7A
-// only in the scrolled-H slot 7 of each 8 pixels (10C / 8C / 7C, H + scroll x, flip-inverted); otherwise E is stretched
+// MRDY: char RAM serves the CPU only while H2 = H4 = 1, scroll RAM only in scrolled-H slot 7 of each 8 pixels
+// (flip-inverted); otherwise E is stretched
 wire [2:0] sh8     = cv_o.hc[2:0] + scx_lo[2:0];
 wire       chr_rdy = cv_o.hc[2:1] == 2'b11;
 wire       scr_rdy = flip_g ? sh8 == 3'd0 : sh8 == 3'd7;
@@ -280,9 +280,7 @@ assign ym2203_1_i.din    = z80r_0_o.dout;
 assign ym2203_1_i.ioa_in = 8'hFF;
 assign ym2203_1_i.iob_in = 8'hFF;
 
-// mixer (A-2-4/8): 6 SSG channels, each AC-coupled (10u, CC8-CC13), and the 2 FM DACs summed through 4.7K each.
-// The coupling caps = a DC tracker on the SSG sum (one pole, ~2 Hz: 1 / 4096 per 46.875 kHz tick); then x 5 / 16
-// (both FM DACs at full swing stay below full scale), saturated
+// mixer: 6 AC-coupled SSG channels (DC tracker, ~2 Hz) + the 2 FM DACs, x 5 / 16, saturated
 wire signed [19:0] ssg20 = {6'd0, ym2203_0_o.ssg_a} + {6'd0, ym2203_0_o.ssg_b} + {6'd0, ym2203_0_o.ssg_c}
                          + {6'd0, ym2203_1_o.ssg_a} + {6'd0, ym2203_1_o.ssg_b} + {6'd0, ym2203_1_o.ssg_c};
 wire signed [19:0] fm20  = {{4{ym2203_0_o.fm[15]}}, ym2203_0_o.fm} + {{4{ym2203_1_o.fm[15]}}, ym2203_1_o.fm};

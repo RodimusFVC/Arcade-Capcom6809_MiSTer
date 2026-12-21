@@ -187,7 +187,7 @@ end
 wire [23:0] s_rom_a = rb[1] + {11'd0, sa[12:0]};
 assign rom1_a = s_rom_a[16:0];
 
-// IRQ 4 per frame from the V counter, as on the gng board (#unverified: no schematic);
+// IRQ 4 per frame from the V counter (#unverified: no schematic);
 // FIRQ on the rising edge of LS259 Q1; each held until its vector fetch
 logic s_irq, s_firq, q1_d;
 always_ff @(posedge clk) begin
